@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Grok Bot</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" media="(max-width: 760px)" content="#ffffff" />
+  <meta name="theme-color" media="(min-width: 761px)" content="#ffffff" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Ayra" />
+  <link rel="apple-touch-icon" href="/icon-180.png" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <button class="icon-btn" id="collapse-btn" title="Collapse sidebar">
+          <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>
+        </button>
+        <button class="icon-btn" id="search-btn" title="Search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+        </button>
+        <button class="icon-btn" id="new-btn" title="New Bot">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+      <input class="search" id="search" placeholder="Search Bots" hidden />
+
+      <button class="primary-bot" id="primary-bot"></button>
+
+      <nav id="group-list"></nav>
+
+      <div class="bot-rail" id="bot-rail"></div>
+
+      <nav class="bot-list" id="bot-list"></nav>
+
+      <button class="hidden-bots" id="hidden-btn">
+        <span id="hidden-label">Hidden Bots</span><span id="hidden-count"></span>
+      </button>
+
+      <div class="sidebar-bottom">
+        <button class="me" id="me-btn" title="Account">
+          <div class="me-avatar" id="me-avatar"></div>
+          <span id="me-name"></span>
+        </button>
+        <button class="icon-btn" id="apps-btn" title="Apps">
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M17 14v6M14 17h6"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <main class="chat">
+      <header class="chat-header">
+        <button class="back-btn" id="back-btn" title="Back to Bots">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="header-left">
+          <button class="icon-btn" id="expand-btn" title="Expand sidebar">
+            <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>
+          </button>
+          <button class="icon-btn" id="new-btn-2" title="New Bot">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <div class="bot-pill" id="bot-pill"></div>
+        <span class="header-summary" id="header-summary"></span>
+        <button class="share-btn screen-btn" id="screen-btn" title="Watch this Bot's screen">Screen</button>
+        <button class="share-btn" id="share-btn">Share</button>
+      </header>
+
+      <section class="messages" id="messages"></section>
+
+      <button class="scroll-down" id="scroll-down" title="Scroll to bottom">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+      </button>
+
+      <form class="composer" id="composer">
+        <button type="button" class="composer-plus" title="Attach">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <input id="input" autocomplete="off" />
+        <button type="button" class="composer-mic" title="Voice note">
+          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        </button>
+        <button type="submit" class="composer-voice" title="Send">
+          <svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>
+        </button>
+      </form>
+      <div class="footnote"><b>SuperBot</b> · open source, self-hosted</div>
+
+      <div class="model-bar" id="model-bar" hidden>
+        <select id="model-select" title="Model"></select>
+        <select id="effort-select" title="Reasoning effort"></select>
+      </div>
+    </main>
+
+    <aside class="details" id="details" hidden></aside>
+
+    <aside class="screen" id="screen" hidden>
+      <div class="screen-top">
+        <span class="screen-title" id="screen-title"></span>
+        <button class="icon-btn screen-x" id="screen-close" title="Exit full view">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="screen-view">
+        <iframe id="screen-frame" title="Bot screen" allow="clipboard-read; clipboard-write"></iframe>
+        <div class="screen-shield" id="screen-shield" title="Click Take control to use this screen"></div>
+        <div class="screen-msg" id="screen-msg" hidden></div>
+      </div>
+      <div class="screen-pill" id="screen-pill">
+        <button id="screen-watch" class="on">Watching</button>
+        <button id="screen-take">Take control</button>
+      </div>
+      <div class="screen-clock" id="screen-clock"></div>
+    </aside>
+  </div>
+  <div class="modal-backdrop" id="nb" hidden>
+    <form class="modal" id="nb-form" autocomplete="off">
+      <div class="modal-head">
+        <h3>Create New Bot</h3>
+        <button type="button" class="modal-close" id="nb-close" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="nb-preview" id="nb-preview"></div>
+        <input class="nb-input" id="nb-name" maxlength="60" placeholder="Name your Bot" />
+        <div class="nb-label">Shape</div>
+        <div class="nb-shapes" id="nb-shapes"></div>
+        <div class="nb-label">Expression</div>
+        <div class="nb-expressions" id="nb-expressions"></div>
+        <div class="nb-label">Colour</div>
+        <div class="nb-colors" id="nb-colors"></div>
+        <div class="nb-error" id="nb-error" hidden></div>
+      </div>
+      <div class="modal-foot">
+        <label class="nb-runs">Runs on <select id="nb-harness"></select></label>
+        <button type="button" class="nb-btn" id="nb-cancel">Cancel</button>
+        <button type="submit" class="nb-btn primary" id="nb-create">Create</button>
+      </div>
+    </form>
+  </div>
+  <!-- Command palette -->
+  <div class="overlay" id="palette" hidden>
+    <div class="palette-card">
+      <input class="palette-input" id="palette-q" placeholder="Search Bots, Chats, Settings..." autocomplete="off">
+      <div class="palette-list" id="palette-list"></div>
+    </div>
+  </div>
+
+  <!-- Account menu -->
+  <div class="account-menu" id="account-menu" hidden></div>
+
+  <!-- Settings shell (General / Computer / Permissions / Vault / Usage / Updates) -->
+  <div class="overlay" id="settings" hidden>
+    <div class="settings-card">
+      <div class="settings-nav" id="settings-nav"></div>
+      <div class="settings-body" id="settings-body"></div>
+      <button class="modal-close settings-close" id="settings-close" title="Close">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Apps connected to Muse -->
+  <div class="overlay" id="apps" hidden>
+    <div class="modal apps-modal">
+      <div class="modal-head"><h2>Apps</h2>
+        <button type="button" class="modal-close" id="apps-close" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="apps-body"></div>
+    </div>
+  </div>
+
+  <!-- New group chat -->
+  <div class="overlay" id="group-modal" hidden>
+    <div class="modal apps-modal">
+      <div class="modal-head"><h2>New group chat</h2>
+        <button type="button" class="modal-close" id="ng-close" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="ng-to"><span>To:</span><span class="ng-chips" id="ng-chips"></span><input id="ng-to" placeholder="Type a Bot name" autocomplete="off"></div>
+        <div class="ng-list" id="ng-list"></div>
+        <input class="palette-input" id="ng-name" placeholder="Group name (optional)" style="margin-top:12px">
+        <div class="q-foot"><button class="nb-btn" id="ng-cancel">Cancel</button><button class="q-btn" id="ng-create" disabled>Create group chat</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Connect explainer -->
+  <div class="overlay" id="explainer" hidden>
+    <div class="modal explainer-modal">
+      <div class="modal-body" id="explainer-body"></div>
+    </div>
+  </div>
+
+  <!-- Bot templates -->
+  <div class="overlay" id="templates" hidden>
+    <div class="modal apps-modal">
+      <div class="modal-head"><h2>Bot Templates</h2>
+        <button type="button" class="modal-close" id="templates-close" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="templates-body"></div>
+    </div>
+  </div>
+
+  <!-- Template detail -->
+  <div class="overlay" id="template-detail" hidden>
+    <div class="modal explainer-modal">
+      <div class="modal-body" id="template-detail-body"></div>
+    </div>
+  </div>
+
+  <!-- Keyboard shortcuts -->
+  <div class="overlay" id="shortcuts" hidden>
+    <div class="modal explainer-modal">
+      <div class="modal-head"><h2>Keyboard shortcuts</h2>
+        <button type="button" class="modal-close" id="shortcuts-close" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcut-row"><span>Command palette</span><kbd>Ctrl / ⌘ + K</kbd></div>
+        <div class="shortcut-row"><span>Send message</span><kbd>Enter</kbd></div>
+        <div class="shortcut-row"><span>Close panel or window</span><kbd>Esc</kbd></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

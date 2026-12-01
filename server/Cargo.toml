@@ -1,0 +1,29 @@
+[package]
+name = "botd"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "botd"
+path = "src/main.rs"
+
+[[bin]]
+name = "botctl"
+path = "src/bin/botctl.rs"
+
+[dependencies]
+axum = { version = "0.8.9", features = ["ws"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+futures-util = "0.3"
+http-body-util = "0.1.5"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client", "client-legacy", "http1", "tokio"] }
+tokio-tungstenite = "0.29"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "signal"] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+aes-gcm = "0.10"
+base64 = "0.22"
