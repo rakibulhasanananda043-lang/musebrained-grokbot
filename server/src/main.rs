@@ -118,6 +118,8 @@ async fn main() {
         .route("/bots/{id}/avatar-file", get(avatar_file))
         .route("/bots/{id}/library", get(list_library))
         .route("/bots/{id}/library/{name}", get(get_library_file))
+        .route("/uploads", post(upload).layer(axum::extract::DefaultBodyLimit::max(25 * 1024 * 1024)))
+        .route("/uploads/{name}", get(get_upload))
         .route("/messages/{id}/react", post(react))
         .route("/bots/{id}/feedback", post(feedback))
         .route("/apps", get(list_apps))
@@ -769,6 +771,55 @@ async fn get_library_file(State(app): State<AppState>, Path((id, name)): Path<(S
         _ => "application/octet-stream",
     };
     Ok(([(header::CONTENT_TYPE, kind)], bytes).into_response())
+}
+
+// Uploads: files attached in the composer. Saved in the shared workspace so
+// every Bot's harness can open them by path.
+
+fn uploads_dir(app: &AppState) -> PathBuf {
+    app.cfg.workspace.join("uploads")
+}
+
+fn content_type(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "md" | "txt" | "csv" | "json" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+async fn upload(
+    State(app): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+    body: axum::body::Bytes,
+) -> Res {
+    if body.is_empty() {
+        return Err(bad("Empty file"));
+    }
+    let raw = q.get("name").map(String::as_str).unwrap_or("file");
+    let clean: String = raw.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
+    let clean = clean.trim_start_matches('.');
+    let clean: String = if clean.is_empty() { "file".into() } else { clean.chars().rev().take(80).collect::<Vec<_>>().into_iter().rev().collect() };
+    let tag: String = random_bytes(4).iter().map(|x| format!("{x:02x}")).collect();
+    let name = format!("{}-{tag}-{clean}", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+    let dir = uploads_dir(&app);
+    std::fs::create_dir_all(&dir).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let path = dir.join(&name);
+    std::fs::write(&path, &body).map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(json!({ "name": name, "path": path.display().to_string(), "size": body.len(), "type": content_type(&name) })))
+}
+
+async fn get_upload(State(app): State<AppState>, Path(name): Path<String>) -> Result<Response, ApiError> {
+    if name.contains('/') || name.contains('\\') || name.starts_with('.') {
+        return Err(not_found("File"));
+    }
+    let bytes = std::fs::read(uploads_dir(&app).join(&name)).map_err(|_| not_found("File"))?;
+    Ok(([(header::CONTENT_TYPE, content_type(&name))], bytes).into_response())
 }
 
 async fn stats(State(app): State<AppState>) -> Json<Value> {

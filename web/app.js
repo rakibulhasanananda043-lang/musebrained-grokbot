@@ -56,7 +56,9 @@ function avatar(color, shape = "circle", size = 48, ring = false, expression = "
   if ((SHAPES[shape] ? shape : OLD_SHAPES[shape]) === "droplet") eyes = `<g transform="translate(-5 9)"><g transform="translate(24 24) scale(0.8) translate(-24 -24)">${eyes}</g></g>`; // the droplet's tip is narrow: shrink the eyes into the body
   const scaled = (k, s) => `<g transform="translate(24 24) scale(${k}) translate(-24 -24)">${s}</g>`;
   const body = draw(color) + eyes;
-  return `<svg class="avatar" viewBox="0 0 48 48" width="${size}" height="${size}" style="stroke:none;width:${size}px;height:${size}px;overflow:visible">
+  // Near-black bodies get a faint outline in dark mode (see .avatar.dark-body).
+  const dark = /^#[0-9a-f]{6}$/i.test(color) && [1, 3, 5].every((i) => parseInt(color.slice(i, i + 2), 16) < 0x30);
+  return `<svg class="avatar${dark ? " dark-body" : ""}" viewBox="0 0 48 48" width="${size}" height="${size}" style="stroke:none;width:${size}px;height:${size}px;overflow:visible">
     ${ring ? scaled(1.1, draw("#4a4a4a")) + scaled(1.02, draw("#1f1f1f")) + scaled(.86, body) : body}
   </svg>`;
 }
@@ -88,6 +90,20 @@ function md(src) {
     if (h && lines.length === 1) return `<p><strong>${inline(h[1])}</strong></p>`;
     return `<p>${lines.map(inline).join("<br>")}</p>`;
   }).join("").replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${blocks[i]}</code></pre>`);
+}
+
+// Bot colours against the current theme.
+const lumOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+  .reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+const isDark = () => document.documentElement.dataset.theme === "dark";
+// Visible as text/fill on the page background?
+const readable = (hex) => (isDark() ? lumOf(hex) > 0.2 : lumOf(hex) < 0.75);
+function setBotColor(hex) {
+  const s = document.documentElement.style;
+  if (!hex) { s.removeProperty("--bot-color"); s.removeProperty("--bot-text"); return; }
+  const fill = readable(hex) ? hex : (isDark() ? "#2e2e2e" : "#171717");
+  s.setProperty("--bot-color", fill);
+  s.setProperty("--bot-text", lumOf(fill) > 0.75 ? "#171717" : "#ffffff");
 }
 
 async function api(method, path, body) {
@@ -275,7 +291,7 @@ function renderMessage(m, prev) {
     const label = m.role === "peer" ? `From ${esc(who)}` : `Reply from ${esc(who)}`;
     return out + `<div class="msg-row peer"><div class="bubble"><div class="from">${label}</div>${md(m.text)}</div></div>`;
   }
-  if (m.role === "user") return out + `<div class="msg-row user"><div><div class="bubble">${esc(m.text).replace(/\n/g, "<br>")}</div>${rxHtml(m)}</div></div>`;
+  if (m.role === "user") return out + `<div class="msg-row user"><div>${userBubble(m.text)}${rxHtml(m)}</div></div>`;
   if (m.text) {
     out += `<div class="msg-row bot" data-id="${m.id}"><div><div class="bubble ${m.error ? "error" : ""}">${md(m.text)}</div>${rxHtml(m)}</div>${ACTIONS}</div>`;
   }
@@ -284,13 +300,12 @@ function renderMessage(m, prev) {
 }
 
 function renderGroupMessage(m, prev) {
-  if (m.role === "user") return `<div class="msg-row user"><div><div class="bubble">${esc(m.text).replace(/\n/g, "<br>")}</div></div></div>`;
+  if (m.role === "user") return `<div class="msg-row user"><div>${userBubble(m.text)}</div></div>`;
   if (m.role === "system") return `<div class="event-line">${esc(m.text)}</div>`;
   const b = bot(m.botId);
   const showName = !prev || prev.botId !== m.botId || prev.role === "user";
-  // A very light Bot colour would make its name invisible on the light theme.
-  const lum = b ? [1, 3, 5].map((i) => parseInt(b.color.slice(i, i + 2), 16) / 255).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0) : 1;
-  const nameColor = b && lum <= 0.6 ? b.color : "#171717";
+  // A Bot colour too close to the background would make its name invisible.
+  const nameColor = b && readable(b.color) ? b.color : "var(--text)";
   const head = showName && b ? `<div class="g-head">${avatarFor(b, 22)}<span class="g-name" style="color:${nameColor}">${esc(b.name)}</span></div>` : "";
   return `<div class="msg-row bot">${head}<div><div class="bubble ${m.error ? "error" : ""}">${md(m.text)}</div></div></div>`;
 }
@@ -303,8 +318,7 @@ function renderGroupChat(keepScroll) {
   const members = (g.members || []).map((id) => bot(id)).filter(Boolean);
   $("bot-pill").innerHTML = `${avatarStack(g, 20)}<span>${esc(g.name)}</span>`;
   $("header-summary").textContent = members.map((b) => b.name).join(", ");
-  document.documentElement.style.setProperty("--accent", "#3f3f46");
-  document.documentElement.style.setProperty("--accent-text", "#ffffff");
+  setBotColor(null); // group chats use the neutral theme colours
   $("input").placeholder = `Message ${g.name}`;
   const list = groupMessages[g.id] || [];
   el.innerHTML = list.map((m, i) => renderGroupMessage(m, list[i - 1])).join("");
@@ -320,10 +334,7 @@ function renderChat(keepScroll) {
   $("bot-pill").innerHTML = `${avatarFor(b, 30)}<span>${esc(b.name)}</span>`;
   $("input").placeholder = `Message ${b.name}`;
   // The Bot's colour tints your bubbles and the send button in its chat.
-  const lum = [1, 3, 5].map((i) => parseInt(b.color.slice(i, i + 2), 16) / 255)
-    .reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  document.documentElement.style.setProperty("--accent", b.color);
-  document.documentElement.style.setProperty("--accent-text", lum > 0.8 ? "#171717" : "#ffffff");
+  setBotColor(b.color);
   const lastUser = [...(messages[b.id] || [])].reverse().find((m) => m.role === "user");
   $("header-summary").textContent = b.working ? (b.status || "Working") + "…" : (lastUser ? lastUser.text.replace(/\s+/g, " ").slice(0, 80) : "");
   const lastMsg = (messages[b.id] || []).at(-1);
@@ -671,10 +682,127 @@ $("messages").addEventListener("click", (e) => {
 
 $("composer").addEventListener("submit", (e) => {
   e.preventDefault();
-  const text = $("input").value.trim();
+  if (attachments.some((a) => !a.path)) return; // still uploading
+  stopDictation();
+  const typed = $("input").value.trim();
+  const files = attachments.map((a) => `[Attached: ${a.path}]`).join("\n");
+  const text = [typed || (files ? "Please look at the attached file(s)." : ""), files].filter(Boolean).join("\n\n");
   if (!text) return;
   $("input").value = "";
+  attachments = [];
+  renderAttachments();
   if (activeGroupId) sendGroupText(text); else sendText(text);
+});
+
+// Attachments: "+" or drag-and-drop or paste. Files upload right away; the
+// message carries their paths so the Bot can open them on its computer.
+let attachments = []; // { id, name, url?, path?, error? }
+const ATTACH_RE = /^\[Attached: (.+)\]$/;
+const fileName = (p) => p.split("/").pop();
+const shownName = (n) => n.replace(/^\d{8}-\d{6}-[0-9a-f]{8}-/, "");
+const IMG_RE = /\.(png|jpe?g|gif|webp)$/i;
+
+function renderAttachments() {
+  const tray = $("attach-tray");
+  tray.hidden = !attachments.length;
+  document.body.classList.toggle("has-attach", attachments.length > 0);
+  tray.innerHTML = attachments.map((a) => `<span class="att-chip">
+      ${a.preview ? `<img src="${a.preview}" alt="">` : ""}
+      <span class="att-name">${esc(a.name)}</span>
+      <span class="att-state">${a.error ? "failed" : a.path ? "" : "uploading…"}</span>
+      <button type="button" data-unattach="${a.id}" title="Remove">✕</button></span>`).join("");
+}
+
+async function addFiles(list) {
+  for (const f of list) {
+    if (f.size > 25 * 1024 * 1024) { alert(`${f.name} is larger than 25 MB.`); continue; }
+    const a = { id: Math.random().toString(36).slice(2), name: f.name, preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : "" };
+    attachments.push(a);
+    renderAttachments();
+    try {
+      const res = await fetch(`/api/uploads?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      a.path = data.path;
+    } catch (err) {
+      a.error = err.message;
+    }
+    renderAttachments();
+  }
+}
+
+$("attach-btn").addEventListener("click", () => $("attach-input").click());
+$("attach-input").addEventListener("change", (e) => { addFiles([...e.target.files]); e.target.value = ""; });
+$("attach-tray").addEventListener("click", (e) => {
+  const id = e.target.closest("[data-unattach]")?.dataset.unattach;
+  if (!id) return;
+  attachments = attachments.filter((a) => a.id !== id);
+  renderAttachments();
+});
+$("input").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+const chatEl = document.querySelector(".chat");
+chatEl.addEventListener("dragover", (e) => { if (e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); $("composer").classList.add("drag"); } });
+chatEl.addEventListener("dragleave", (e) => { if (!chatEl.contains(e.relatedTarget)) $("composer").classList.remove("drag"); });
+chatEl.addEventListener("drop", (e) => {
+  if (!e.dataTransfer?.files?.length) return;
+  e.preventDefault();
+  $("composer").classList.remove("drag");
+  addFiles([...e.dataTransfer.files]);
+});
+
+// A user message: its text, plus attached files shown as chips/thumbnails.
+function userBubble(text) {
+  const lines = text.split("\n");
+  const files = lines.map((l) => l.match(ATTACH_RE)?.[1]).filter(Boolean);
+  const body = lines.filter((l) => !ATTACH_RE.test(l)).join("\n").trim();
+  const chips = files.map((p) => {
+    const n = fileName(p), url = `/api/uploads/${encodeURIComponent(n)}`;
+    return IMG_RE.test(n)
+      ? `<a class="msg-file image" href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${esc(shownName(n))}"></a>`
+      : `<a class="msg-file" href="${url}" target="_blank" rel="noopener">📎 ${esc(shownName(n))}</a>`;
+  }).join("");
+  return (chips ? `<div class="msg-files">${chips}</div>` : "") +
+    (body ? `<div class="bubble">${esc(body).replace(/\n/g, "<br>")}</div>` : "");
+}
+
+// Dictation: the mic turns speech into text in the input (browser speech recognition).
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function stopDictation() { if (rec) { rec.stop(); } }
+$("mic-btn").addEventListener("click", () => {
+  if (rec) return stopDictation();
+  if (!Recognition) {
+    alert("Voice typing isn't supported in this browser. Use Chrome or Safari, or the microphone key on your phone keyboard.");
+    return;
+  }
+  rec = new Recognition();
+  rec.continuous = true;
+  rec.interimResults = true;
+  // The Bot's language (a name like "Bengali") picks the speech language; otherwise the browser's.
+  const SPEECH = { English: "en-US", Bengali: "bn-BD", Bangla: "bn-BD", Hindi: "hi-IN", Urdu: "ur-PK", Arabic: "ar-SA",
+    Spanish: "es-ES", French: "fr-FR", German: "de-DE", Portuguese: "pt-BR", Italian: "it-IT", Japanese: "ja-JP",
+    Korean: "ko-KR", Turkish: "tr-TR", Russian: "ru-RU", Indonesian: "id-ID", Malay: "ms-MY" };
+  const name = (bot(activeId)?.language || "").split(" (")[0];
+  rec.lang = SPEECH[name] || navigator.language || "en-US";
+  const base = $("input").value ? $("input").value.replace(/\s*$/, " ") : "";
+  let finalText = "";
+  rec.onresult = (ev) => {
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+    }
+    $("input").value = base + finalText + interim;
+  };
+  rec.onerror = (ev) => {
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") alert("Microphone access is blocked. Allow the microphone for this site in your browser settings.");
+  };
+  rec.onend = () => { rec = null; $("mic-btn").classList.remove("listening"); $("input").focus(); };
+  $("mic-btn").classList.add("listening");
+  rec.start();
 });
 
 // New Bot window
@@ -1259,8 +1387,17 @@ function renderSettings() {
     body.innerHTML = `<h3>General</h3>
       <label class="set-row"><span>Your name</span><input id="set-name" value="${esc(me.name)}"></label>
       <div class="q-foot"><button class="q-btn" id="set-name-save">Save</button></div>
+      <label class="set-row"><span>Appearance</span><select id="set-theme">
+        ${[["auto", "Automatic (dark on computer, light on phone)"], ["dark", "Dark"], ["light", "Light"]].map(([v, l]) =>
+          `<option value="${v}" ${(localStorage.getItem("theme") || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}
+      </select></label>
       <p class="ex-note">Your Bots work on this computer, under your accounts. Everything they store stays here.</p>`;
     $("set-name-save").addEventListener("click", async () => { await saveSetting("me_name", $("set-name").value.trim() || me.name); load(true); });
+    $("set-theme").addEventListener("change", (e) => {
+      localStorage.setItem("theme", e.target.value);
+      applyTheme();
+      render(true); // Bot colours are re-checked against the new background
+    });
   } else if (settingsTab === "computer") {
     body.innerHTML = `<h3>Computer</h3>
       <p>Each Bot has its own screen with a browser. Screens are <b>off</b> on this server right now — the Bots still have a browser, files, and a terminal for their work.</p>
@@ -1410,3 +1547,6 @@ function vaultForm(body, type, item) {
     } catch (err) { alert(err.message); }
   });
 }
+
+// When "Automatic" flips between dark and light (window resized), re-check Bot colours.
+matchMedia("(max-width: 760px)").addEventListener("change", () => render(true));

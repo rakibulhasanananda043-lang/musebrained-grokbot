@@ -4,10 +4,21 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Grok Bot</title>
+  <script>
+    // Theme before first paint. "auto" = dark on desktop, light on phones.
+    window.applyTheme = function () {
+      var pref = localStorage.getItem("theme") || "auto";
+      var t = pref === "auto" ? (matchMedia("(max-width: 760px)").matches ? "light" : "dark") : pref;
+      document.documentElement.dataset.theme = t;
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = t === "dark" ? "#141414" : "#ffffff";
+    };
+    applyTheme();
+    matchMedia("(max-width: 760px)").addEventListener("change", applyTheme);
+  </script>
   <link rel="stylesheet" href="styles.css" />
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
-  <meta name="theme-color" media="(max-width: 760px)" content="#ffffff" />
-  <meta name="theme-color" media="(min-width: 761px)" content="#ffffff" />
+  <meta name="theme-color" content="#141414" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -79,12 +90,14 @@
         <svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
       </button>
 
+      <div class="attach-tray" id="attach-tray" hidden></div>
+      <input type="file" id="attach-input" multiple hidden />
       <form class="composer" id="composer">
-        <button type="button" class="composer-plus" title="Attach">
+        <button type="button" class="composer-plus" id="attach-btn" title="Attach files">
           <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <input id="input" autocomplete="off" />
-        <button type="button" class="composer-mic" title="Voice note">
+        <button type="button" class="composer-mic" id="mic-btn" title="Dictate">
           <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
         </button>
         <button type="submit" class="composer-voice" title="Send">
