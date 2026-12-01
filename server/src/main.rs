@@ -241,6 +241,7 @@ async fn web(uri: axum::http::Uri) -> Response {
     let file = match path {
         "/" | "/index.html" => "index.html",
         "/app.js" => "app.js",
+        "/sw.js" => "sw.js",
         "/styles.css" => "styles.css",
         "/manifest.webmanifest" => "manifest.webmanifest",
         "/icon-192.png" => "icon-192.png",
@@ -260,6 +261,7 @@ async fn web(uri: axum::http::Uri) -> Response {
         None => match file {
             "index.html" => include_bytes!("../../web/index.html").to_vec(),
             "app.js" => include_bytes!("../../web/app.js").to_vec(),
+            "sw.js" => include_bytes!("../../web/sw.js").to_vec(),
             "manifest.webmanifest" => include_bytes!("../../web/manifest.webmanifest").to_vec(),
             "icon-192.png" => include_bytes!("../../web/icon-192.png").to_vec(),
             "icon-512.png" => include_bytes!("../../web/icon-512.png").to_vec(),

@@ -486,7 +486,7 @@ body.rail .sidebar-bottom { flex-direction: column; gap: 12px; }
   .sidebar-bottom { order: -1; margin: 0 0 2px; }
   .sidebar-bottom .icon-btn { display: none; }
   .sidebar-top { position: absolute; top: 12px; right: 16px; }
-  .icon-btn { background: #f1f1f1; color: #d9d9d9; }
+  .sidebar-top .icon-btn { background: #f1f1f1; color: #141414; }
   .icon-btn:hover { background: #e7e7e7; }
   .me-avatar { background: linear-gradient(135deg, #ececec, #d9d9d9); border-color: #d5d5d5; color: #d9d9d9; }
   .search { background: #f4f4f4; border-color: #e7e7e7; color: #171717; }
