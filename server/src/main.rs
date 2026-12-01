@@ -139,6 +139,13 @@ async fn main() {
         .fallback(get(web))
         .layer(middleware::from_fn_with_state(app.clone(), auth))
         .route("/healthz", get(|| async { Json(json!({ "ok": true })) }))
+        // Install files stay public: Chrome checks installability without
+        // sending the login, and none of these hold private data.
+        .route("/manifest.webmanifest", get(web))
+        .route("/sw.js", get(web))
+        .route("/icon-192.png", get(web))
+        .route("/icon-512.png", get(web))
+        .route("/icon-180.png", get(web))
         .with_state(app.clone());
 
     app.recover();
