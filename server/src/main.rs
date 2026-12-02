@@ -123,6 +123,7 @@ async fn main() {
         .route("/messages/{id}/react", post(react))
         .route("/bots/{id}/feedback", post(feedback))
         .route("/apps", get(list_apps))
+        .route("/apps/connected", get(list_connected_apps))
         .route("/groups", get(list_groups).post(create_group))
         .route("/groups/{id}", delete(delete_group))
         .route("/groups/{id}/messages", get(list_group_messages).post(send_group_message))
@@ -152,6 +153,8 @@ async fn main() {
 
     app.recover();
     cron::start(app.clone());
+    // Warm the connected-apps cache so the first page and Bot run don't wait on it.
+    tokio::task::spawn_blocking(connected_apps);
     if app.screens.is_some() {
         let app = app.clone();
         tokio::spawn(async move {
@@ -316,6 +319,32 @@ async fn state(State(app): State<AppState>) -> Json<Value> {
 
 async fn list_apps() -> Json<Value> {
     Json(json!(APPS))
+}
+
+/// Apps that are really connected: the Claude CLI's connectors (e.g. from the
+/// user's claude.ai account) that report "Connected". Cached for 10 minutes,
+/// because checking them takes a few seconds. Blocking.
+pub fn connected_apps() -> Vec<String> {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    static CACHE: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+    if let Some((at, list)) = CACHE.lock().unwrap().as_ref()
+        && at.elapsed() < Duration::from_secs(600)
+    {
+        return list.clone();
+    }
+    let list: Vec<String> = adapters::output("claude", &["mcp", "list"])
+        .lines()
+        .filter(|l| l.contains("✔ Connected"))
+        .filter_map(|l| l.split_once(": ").map(|(name, _)| name.trim().trim_start_matches("claude.ai ").trim().to_string()))
+        .filter(|n| !n.is_empty())
+        .collect();
+    *CACHE.lock().unwrap() = Some((Instant::now(), list.clone()));
+    list
+}
+
+async fn list_connected_apps() -> Json<Value> {
+    Json(json!(tokio::task::spawn_blocking(connected_apps).await.unwrap_or_default()))
 }
 
 /// Models and reasoning efforts the harness offers on this server.

@@ -41,6 +41,7 @@ PI_CODING_AGENT_DIR="$ROOT/private/pi"
 PATH="$HOME/.cargo/bin:$PATH"
 set +a
 mkdir -p "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" "$PI_CODING_AGENT_DIR"
+chmod -R go-rwx "$ROOT/private" # logins and keys: owner only
 setsid nohup ./target/release/botd > /tmp/botd.log 2>&1 < /dev/null &
 
 for _ in $(seq 1 30); do

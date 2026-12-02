@@ -131,6 +131,7 @@ let groups = [];
 const groupMessages = {}; // chatId -> array, loaded on first open
 let activeGroupId = null;
 let ALL_APPS = [];
+let CONNECTED = []; // apps that are really connected (Claude connectors)
 
 const bot = (id) => bots.find((b) => b.id === id);
 const primary = () => bots.find((b) => b.primary);
@@ -622,6 +623,7 @@ async function load(refresh) {
   bots = state.bots;
   groups = state.groups || [];
   ALL_APPS = await api("GET", "/api/apps").catch(() => ALL_APPS);
+  api("GET", "/api/apps/connected").then((c) => { CONNECTED = c; if (!$("apps").hidden) renderApps(); if (details.open) renderDetails(); }).catch(() => {});
   if (refresh) {
     for (const id of Object.keys(messages)) messages[id] = await api("GET", `/api/bots/${id}/messages`);
     for (const id of Object.keys(groupMessages)) groupMessages[id] = await api("GET", `/api/groups/${id}/messages`).catch(() => groupMessages[id]);
@@ -1026,8 +1028,8 @@ function renderDetails() {
 
   const appAccess = `
     <div class="d-section"><span>App access</span></div>
-    <div class="d-sub" style="padding:0 4px 8px">Your apps, connected to Muse. ${esc(b.name)} can use only the ones that are on.</div>
-    <div class="d-card">${(ALL_APPS.length ? ALL_APPS : APPS.map((a) => a.name)).map((a) => `<div class="d-item"><span class="d-text">${esc(a)}</span>${toggle((b.apps || []).includes(a), `data-app="${esc(a)}"`)}</div>`).join("")}</div>`;
+    <div class="d-sub" style="padding:0 4px 8px">${esc(b.name)} can use only the apps that are on <b>and</b> connected${b.harness === "claude" ? "" : " — and only while it runs on a Claude model"}.</div>
+    <div class="d-card">${(ALL_APPS.length ? ALL_APPS : APPS.map((a) => a.name)).map((a) => `<div class="d-item"><span class="d-text">${esc(a)}${isConnected(a) ? "" : `<div class="d-sub">Not connected</div>`}</span>${toggle((b.apps || []).includes(a), `data-app="${esc(a)}"`)}</div>`).join("")}</div>`;
   const settings = `
     <div class="d-section"><span>Bot</span></div>
     <div class="d-card">
@@ -1240,8 +1242,10 @@ $("account-menu").addEventListener("click", async (e) => {
   }
 });
 
-// The user's own apps, connected to Muse on this computer. Per-Bot access is
-// granted in each Bot's panel (Settings → App access); this is a directory.
+// The user's apps. Only those his Claude account really connects (claude.ai →
+// Settings → Connectors) show as Connected; per-Bot access is switched on in each
+// Bot's panel (Settings → App access).
+const isConnected = (n) => CONNECTED.some((c) => c.toLowerCase() === n.toLowerCase());
 const APPS = [
   { name: "Gmail", cat: "Communication", color: "#e5484d", line: "Read, search and send email" },
   { name: "Google Calendar", cat: "Productivity", color: "#2f7df6", line: "See and schedule events" },
@@ -1267,7 +1271,9 @@ let appsFilter = { q: "", cat: "All" };
 
 function openApps() { $("apps").hidden = false; renderApps(); }
 function renderApps() {
-  const names = ALL_APPS.length ? ALL_APPS : APPS.map((a) => a.name);
+  const base = ALL_APPS.length ? ALL_APPS : APPS.map((a) => a.name);
+  // Connected first, including connectors that aren't in the list (e.g. Gamma).
+  const names = [...new Set([...CONNECTED, ...base])].sort((a, b) => isConnected(b) - isConnected(a));
   const meta = (n) => APPS.find((a) => a.name === n) || { cat: "More", color: "#444", line: "" };
   const cats = ["All", ...new Set(names.map((n) => meta(n).cat))];
   const list = names.filter((n) => (appsFilter.cat === "All" || meta(n).cat === appsFilter.cat) &&
@@ -1275,7 +1281,7 @@ function renderApps() {
   $("apps-body").innerHTML = `
     <div class="apps-head">
       <span class="apps-stack">${names.slice(0, 5).map((n) => `<span class="app-tile small" style="background:${meta(n).color}">${esc(n[0])}</span>`).join("")}</span>
-      <b>${names.length} connected to Muse</b>
+      <b>${names.filter(isConnected).length} connected</b>
       <button class="apps-templates" id="apps-templates">Bot templates →</button>
     </div>
     <input class="palette-input apps-search" id="apps-q" placeholder="Search your apps" value="${esc(appsFilter.q)}">
@@ -1283,14 +1289,14 @@ function renderApps() {
     <div class="apps-grid" style="margin-top:12px">${list.map((n) => `<div class="app-card">
         <span class="app-tile" style="background:${meta(n).color}">${esc(n[0])}</span>
         <span class="app-meta"><b>${n}</b><i>${esc(meta(n).line)}</i></span>
-        <span class="app-on">Connected</span>
+        <span class="app-on">${isConnected(n) ? "Connected" : "Not connected"}</span>
       </div>`).join("") || `<div class="pal-empty">No apps match.</div>`}</div>
     <div class="d-section"><span>This device</span></div>
     <div class="apps-grid">
       ${[["Browser", "Open sites, fill forms, take screenshots"], ["Files", "Read and write files on this computer"], ["Terminal", "Run commands and scripts"]].map(([n, l]) =>
         `<div class="app-card"><span class="app-tile" style="background:#3a3a3a">${n[0]}</span><span class="app-meta"><b>${n}</b><i>${l}</i></span><span class="app-on">Available</span></div>`).join("")}
     </div>
-    <p class="apps-note">These are your Muse connections — no separate sign-in here. Each Bot can use only the apps you switch on for it: open a Bot, then its panel → Settings → App access.</p>`;
+    <p class="apps-note">Apps connect through your Claude account: on claude.ai open Settings → Connectors and connect the app; it shows as Connected here within 10 minutes. Connected apps work for Bots running on a Claude model, and each Bot can use only the apps you switch on for it (its panel → Settings → App access).</p>`;
   $("apps-q").addEventListener("input", (e) => { appsFilter.q = e.target.value; const pos = e.target.selectionStart; renderApps(); const q = $("apps-q"); q.focus(); q.setSelectionRange(pos, pos); });
   $("apps-body").querySelectorAll("[data-cat]").forEach((el) => el.addEventListener("click", () => { appsFilter.cat = el.dataset.cat; renderApps(); }));
   $("apps-templates").addEventListener("click", () => { $("apps").hidden = true; openTemplates(); });

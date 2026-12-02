@@ -579,10 +579,22 @@ Current time: {now}."#,
             lang = if bot.language.is_empty() { String::new() } else { format!("\n## Language\n- The user set your language to {}. Reply in that language unless they write to you in another one.\n", bot.language) },
             links = {
                 let mut parts = String::new();
+                // Only what is really connected counts. Connections come from the user's
+                // Claude account, so they work only when this Bot runs on Claude.
+                let connected = crate::connected_apps();
+                let is_on = |a: &String| connected.iter().any(|c| c.eq_ignore_ascii_case(a));
+                let (usable, missing): (Vec<String>, Vec<String>) = bot.apps.iter().cloned().partition(|a| bot.harness == "claude" && is_on(a));
+                parts += "\n## App access\n";
+                if !usable.is_empty() {
+                    parts += &format!("- You can use these connected apps through your tools: {}. Do not use any other connected app; if a task needs one, ask the user to switch it on in your panel.\n", usable.join(", "));
+                }
+                if !missing.is_empty() {
+                    parts += &format!("- Switched on for you but NOT usable right now: {}. {} If a task needs one, tell the user plainly; never claim you used it or invent its data.\n",
+                        missing.join(", "),
+                        if bot.harness == "claude" { "They aren't connected yet: the user connects them at claude.ai → Settings → Connectors." } else { "App connections only work when you run on a Claude model." });
+                }
                 if bot.apps.is_empty() {
-                    parts += "\n## App access\n- You have no app access yet. The user connects his apps to Muse on this computer and grants each Bot access in its panel. If a task needs one of his apps, ask him to grant it there.\n";
-                } else {
-                    parts += &format!("\n## App access\n- The user granted you these of his Muse-connected apps: {}. Use them through the tools and CLIs on this computer. Do not use any other connected app; if a task needs one, ask the user to grant it in your panel.\n", bot.apps.join(", "));
+                    parts += "- You have no app access. If a task needs one of the user's apps, ask him to switch it on in your panel (Settings → App access).\n";
                 }
                 if let Some(raw) = self.db.setting("permissions")
                     && let Ok(p) = serde_json::from_str::<Value>(&raw)
