@@ -438,33 +438,57 @@ function render(keepScroll) {
   if (details.open && document.activeElement?.id !== "d-name") renderDetails();
 }
 
-// Model and effort picker above the input. Saved on the Bot, so each Bot keeps its own.
+// Model and effort picker above the input. One list with every model this
+// server can run, grouped by provider; picking one also switches the Bot's
+// engine (Claude Code, Codex or Pi). Saved on the Bot, so each Bot keeps its own.
 const modelLists = {}; // harness -> Promise<[{id, label, efforts}]>
 let modelBarKey = "";
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const ENGINE = { claude: "Claude", codex: "ChatGPT", pi: "Pi" };
+// Pi model ids are "provider/model": show the provider as the group.
+const PI_GROUPS = { "omni-groq": "Groq", "omni-gemini": "Gemini", "omni-openrouter": "OpenRouter", ollama: "Local (Ollama)" };
+const groupOf = (h, m) => h === "pi" ? (PI_GROUPS[m.id.split("/")[0]] || cap(m.id.split("/")[0])) : (ENGINE[h] || cap(h));
+const shortLabel = (h, m) => h === "pi" ? m.id.split("/").slice(1).join("/") : m.label;
+const optVal = (h, id) => `${h}::${id}`;
+
+function allModels() {
+  for (const h of harnesses) modelLists[h] ??= api("GET", `/api/harnesses/${h}/models`).catch(() => []);
+  return Promise.all(harnesses.map(async (h) => ({ h, list: await modelLists[h] })));
+}
 
 async function renderModelBar() {
   const first = bot(activeId);
   if (!first) return;
-  modelLists[first.harness] ??= api("GET", `/api/harnesses/${first.harness}/models`).catch(() => []);
-  const list = await modelLists[first.harness];
+  const lists = await allModels();
   const b = bot(activeId); // re-read: the Bot may have changed while loading
-  if (!b || b.id !== first.id || b.harness !== first.harness) return;
-  const key = [b.id, b.harness, b.model, b.effort, list.length].join("|");
+  if (!b || b.id !== first.id) return;
+  const key = [b.id, b.harness, b.model, b.effort, lists.map((x) => x.list.length).join(",")].join("|");
   if (key === modelBarKey) return;
   modelBarKey = key;
 
-  const all = [...new Set(list.flatMap((m) => m.efforts))];
-  const models = [{ id: "", label: "Default model", efforts: all }, ...list];
+  const own = lists.find((x) => x.h === b.harness)?.list || [];
   // A Bot saved with an alias (e.g. "opus") shows as its exact model.
   const isCurrent = (m) => m.id === (b.model || "") || (b.model && m.aliases?.includes(b.model));
-  if (b.model && !list.some(isCurrent)) models.push({ id: b.model, label: b.model, efforts: all });
-  const current = models.find(isCurrent);
-  $("model-select").innerHTML = models.map((m) =>
-    `<option value="${esc(m.id)}" ${m === current ? "selected" : ""}>${esc(m.label)}</option>`).join("");
-  $("effort-select").innerHTML = ["", ...current.efforts].map((e) =>
-    `<option value="${esc(e)}" ${e === (b.effort || "") ? "selected" : ""}>${e ? eyecap(e) : "Default effort"}</option>`).join("");
-  $("effort-select").hidden = !current.efforts.length;
+  const allEfforts = [...new Set(own.flatMap((m) => m.efforts))];
+  let current = b.model ? own.find(isCurrent) : null;
+  if (b.model && !current) current = { id: b.model, label: b.model, efforts: allEfforts };
+
+  const groups = new Map();
+  const add = (g, html) => { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(html); };
+  // "Default" keeps the Bot on its current engine's default model.
+  add("Default", `<option value="${optVal(b.harness, "")}" ${!b.model ? "selected" : ""}>Default model (${esc(ENGINE[b.harness] || b.harness)})</option>`);
+  for (const { h, list } of lists) {
+    const shown = h === b.harness && current && !list.some(isCurrent) ? [...list, current] : list;
+    for (const m of shown) {
+      const sel = h === b.harness && current && (m === current || isCurrent(m));
+      add(groupOf(h, m), `<option value="${esc(optVal(h, m.id))}" ${sel ? "selected" : ""}>${esc(shortLabel(h, m))}</option>`);
+    }
+  }
+  $("model-select").innerHTML = [...groups].map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.join("")}</optgroup>`).join("");
+  const efforts = current ? current.efforts : allEfforts;
+  $("effort-select").innerHTML = ["", ...efforts].map((e) =>
+    `<option value="${esc(e)}" ${e === (b.effort || "") ? "selected" : ""}>${e ? cap(e) : "Default effort"}</option>`).join("");
+  $("effort-select").hidden = !efforts.length;
   $("model-bar").hidden = false;
 }
 
@@ -472,16 +496,22 @@ async function saveModel(patch) {
   const b = bot(activeId);
   if (!b) return;
   try { upsertBot(await api("PATCH", `/api/bots/${b.id}`, patch)); } catch (err) { alert(err.message); }
+  modelBarKey = "";
   renderModelBar();
 }
 
 $("model-select").addEventListener("change", async (e) => {
   const b = bot(activeId);
-  const list = await modelLists[b.harness];
-  const m = list.find((x) => x.id === e.target.value);
+  const [h, id] = e.target.value.split(/::(.*)/s);
+  if (h !== b.harness &&
+      !confirm(`Switch ${b.name} to ${ENGINE[h] || h}? It starts a fresh conversation there. Its memory, files and chat history stay.`)) {
+    modelBarKey = ""; renderModelBar(); // put the picker back
+    return;
+  }
+  const m = (await modelLists[h])?.find((x) => x.id === id);
   // Keep the effort only if the new model supports it.
-  const effort = m && b.effort && !m.efforts.includes(b.effort) ? null : b.effort;
-  saveModel({ model: e.target.value || null, effort });
+  const effort = m && b.effort && m.efforts.includes(b.effort) ? b.effort : null;
+  saveModel({ harness: h, model: id || null, effort });
 });
 $("effort-select").addEventListener("change", (e) => saveModel({ effort: e.target.value || null }));
 
@@ -807,8 +837,7 @@ $("mic-btn").addEventListener("click", () => {
 
 // New Bot window
 const COLORS = ["#171717", "#906032", "#e61336", "#e85217", "#e68719", "#21d165", "#21c193", "#1e7bf2", "#7e3ff2", "#e61388", "#6a6a6a", "#ffffff"];
-const HARNESS_NAMES = { claude: "Claude Code", codex: "Codex", pi: "Pi" };
-const nb = { color: COLORS[0], shape: "circle", expression: "neutral", harness: "claude" };
+const nb = { color: COLORS[0], shape: "circle", expression: "neutral" };
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
 function renderNewBot() {
@@ -819,9 +848,6 @@ function renderNewBot() {
     `<button type="button" class="nb-expr ${e === nb.expression ? "on" : ""}" data-expression="${e}">${avatar(nb.color, nb.shape, 42, false, e)}<span>${e}</span></button>`).join("");
   $("nb-colors").innerHTML = COLORS.map((c) =>
     `<button type="button" class="nb-color ${c === nb.color ? "on" : ""}" data-color="${c}" style="background:${c}" title="${c}"></button>`).join("");
-  const list = harnesses.length ? harnesses : Object.keys(HARNESS_NAMES);
-  $("nb-harness").innerHTML = list.map((h) =>
-    `<option value="${h}" ${h === nb.harness ? "selected" : ""}>${HARNESS_NAMES[h] || h}</option>`).join("");
   $("nb-create").disabled = !$("nb-name").value.trim();
 }
 
@@ -869,14 +895,13 @@ $("nb-form").addEventListener("click", (e) => {
   if (t.dataset.expression) nb.expression = t.dataset.expression;
   renderNewBot();
 });
-$("nb-harness").addEventListener("change", (e) => { nb.harness = e.target.value; });
 $("nb-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = $("nb-name").value.trim();
   if (!name) return;
   $("nb-create").disabled = true;
   try {
-    const b = await api("POST", "/api/bots", { name, color: nb.color, shape: nb.shape, expression: nb.expression, harness: nb.harness });
+    const b = await api("POST", "/api/bots", { name, color: nb.color, shape: nb.shape, expression: nb.expression });
     upsertBot(b);
     closeNewBot();
     open(b.id);
@@ -999,7 +1024,6 @@ function renderDetails() {
         ${b.avatarImage ? `<button class="d-ed-remove" id="d-avatar-remove">Remove photo</button>` : ""}`}
     </div>` : "";
 
-  const list = harnesses.length ? harnesses : Object.keys(HARNESS_NAMES);
   const appAccess = `
     <div class="d-section"><span>App access</span></div>
     <div class="d-sub" style="padding:0 4px 8px">Your apps, connected to Muse. ${esc(b.name)} can use only the ones that are on.</div>
@@ -1007,8 +1031,7 @@ function renderDetails() {
   const settings = `
     <div class="d-section"><span>Bot</span></div>
     <div class="d-card">
-      <label class="d-item"><span class="d-text">Runs on</span>
-        <select id="d-harness">${list.map((h) => `<option value="${h}" ${h === b.harness ? "selected" : ""}>${HARNESS_NAMES[h] || h}</option>`).join("")}</select></label>
+      <div class="d-item"><span class="d-text">Model<div class="d-sub">Change it in the picker under the chat</div></span><span class="d-val">${esc(b.model ? (b.harness === "pi" ? b.model.split("/").slice(1).join("/") : b.model) : "Default")} · ${esc(ENGINE[b.harness] || b.harness)}</span></div>
       <div class="d-item"><span class="d-text">Hide from sidebar</span>${toggle(b.hidden, 'id="d-hide"')}</div>
     </div>
     ${appAccess}
@@ -1103,7 +1126,6 @@ $("details").addEventListener("click", async (e) => {
   }
 });
 $("details").addEventListener("change", (e) => {
-  if (e.target.id === "d-harness") patchBot({ harness: e.target.value });
   if (e.target.id === "d-upload" && e.target.files?.[0]) {
     const r = new FileReader();
     r.onload = () => patchBot({ avatarImage: r.result });
