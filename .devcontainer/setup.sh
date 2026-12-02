@@ -1,0 +1,30 @@
+#!/bin/bash
+# One-time setup when the codespace is created or rebuilt. Safe to run again.
+# Installs: Rust, the agent CLI (Claude Code), Bot screens (Xvfb, Openbox,
+# Chrome via agent-browser, voxl), then builds botd.
+set -e
+cd "$(dirname "$0")/.."
+
+echo "== system packages"
+sudo apt-get update -qq
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+  xvfb openbox dbus-x11 x11-utils fonts-dejavu-core \
+  pkg-config clang libx264-dev libyuv-dev libopus-dev python3-pil
+
+echo "== rust"
+if ! command -v cargo >/dev/null && [ ! -x "$HOME/.cargo/bin/cargo" ]; then
+  curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+fi
+. "$HOME/.cargo/env"
+
+echo "== agent CLIs and browser"
+npm install -g @anthropic-ai/claude-code agent-browser esbuild
+agent-browser install --with-deps || agent-browser install
+
+echo "== voxl (streams each Bot's screen; github.com/tembo/voxl)"
+command -v voxl >/dev/null || CARGO_BUILD_JOBS=2 cargo install voxl-server --no-default-features --locked
+
+echo "== build botd"
+python3 make_icons.py web
+CARGO_BUILD_JOBS=2 cargo build --release
+echo "== setup done"

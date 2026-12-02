@@ -1,0 +1,12 @@
+{
+  // GitHub Codespaces: installs everything once (setup.sh), then starts the
+  // app every time the codespace starts (start.sh). No terminal needed.
+  "name": "SuperBot",
+  "image": "mcr.microsoft.com/vscode/devcontainers/universal:latest",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "SuperBot app", "onAutoForward": "silent" }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh"
+}

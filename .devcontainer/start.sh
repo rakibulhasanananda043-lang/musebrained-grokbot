@@ -1,0 +1,54 @@
+#!/bin/bash
+# Starts the app every time the codespace starts (also safe to run by hand).
+# Settings and the app password live in private/superbot.env and the Claude
+# login in private/claude: private/ is gitignored and survives rebuilds.
+cd "$(dirname "$0")/.."
+ROOT="$PWD"
+ENV_FILE="$ROOT/private/superbot.env"
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+
+# First start on a fresh codespace: make settings with a random password.
+if [ ! -f "$ENV_FILE" ]; then
+  umask 077
+  mkdir -p "$ROOT/private"
+  PASS=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 20)
+  cat > "$ENV_FILE" <<EOF
+HOST=0.0.0.0
+PORT=3000
+DEFAULT_HARNESS=claude
+USER_NAME=Rakib
+TZ=Asia/Dhaka
+IS_SANDBOX=1
+SCREENS=on
+PRIMARY_BOT_NAME="Chief of Stuff"
+AUTH_PASSWORD=$PASS
+EOF
+  echo "New app password saved in private/superbot.env"
+fi
+
+# The app needs its binary; build it if a rebuild wiped target/.
+[ -x target/release/botd ] || CARGO_BUILD_JOBS=2 cargo build --release
+
+pkill -f "target/release/botd" 2>/dev/null; sleep 1
+set -a
+. "$ENV_FILE"
+WEB_DIR="$ROOT/web"
+CLAUDE_CONFIG_DIR="$ROOT/private/claude"
+PATH="$HOME/.cargo/bin:$PATH"
+set +a
+mkdir -p "$CLAUDE_CONFIG_DIR"
+setsid nohup ./target/release/botd > /tmp/botd.log 2>&1 < /dev/null &
+
+for _ in $(seq 1 30); do
+  curl -s -o /dev/null http://localhost:3000/healthz && break
+  sleep 1
+done
+echo "SuperBot: $(curl -s -o /dev/null -w 'healthz %{http_code}' http://localhost:3000/healthz)"
+
+# Make the app link public. Uses the codespace's own token; if GitHub doesn't
+# allow it, set port 3000 to Public once in the PORTS tab.
+if [ -n "$CODESPACE_NAME" ] && [ -n "$GITHUB_TOKEN" ]; then
+  GH_TOKEN="$GITHUB_TOKEN" gh codespace ports visibility 3000:public -c "$CODESPACE_NAME" >/dev/null 2>&1 \
+    && echo "Port 3000 is public" || echo "Couldn't make port 3000 public automatically"
+fi
+exit 0
