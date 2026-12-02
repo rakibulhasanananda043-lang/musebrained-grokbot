@@ -311,6 +311,7 @@ impl App {
             let lost = errors.iter().any(|m| {
                 let m = m.to_lowercase();
                 m.contains("no conversation found")
+                    || m.contains("no session found")
                     || ((m.contains("session") || m.contains("conversation"))
                         && (m.contains("not found") || m.contains("no such") || m.contains("does not exist")))
             });

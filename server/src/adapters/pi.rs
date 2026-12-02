@@ -1,7 +1,7 @@
 //! Pi coding agent CLI: `pi --mode json`. Sessions are files in the Bot's own
-//! session dir, addressed by a fixed --session-id, so resuming is the same call.
+//! session dir. Pi picks the id (its first JSON line); later runs resume it with --session.
 
-use super::{describe, new_uuid, output, str_of, Adapter, AgentEvent, ModelOption, RunInput};
+use super::{describe, str_of, Adapter, AgentEvent, ModelOption, RunInput};
 use serde_json::Value;
 
 pub struct Pi;
@@ -11,29 +11,30 @@ impl Adapter for Pi {
         "pi"
     }
 
-    fn args(&mut self, input: &RunInput, out: &mut Vec<AgentEvent>) -> Vec<String> {
-        let id = input.session_id.clone().unwrap_or_else(|| format!("s-{}", new_uuid()));
-        out.push(AgentEvent::Session(id.clone()));
+    fn args(&mut self, input: &RunInput, _out: &mut Vec<AgentEvent>) -> Vec<String> {
         let mut a: Vec<String> = vec![
             "--mode".into(), "json".into(),
             "--session-dir".into(), input.state_dir.join("pi-sessions").display().to_string(),
-            "--session-id".into(), id,
             "--append-system-prompt".into(), input.system.clone(),
         ];
+        if let Some(id) = &input.session_id {
+            a.extend(["--session".into(), id.clone()]);
+        }
         if let Some(m) = &input.model {
             a.extend(["--model".into(), m.clone()]);
         }
         if let Some(e) = &input.effort {
             a.extend(["--thinking".into(), e.clone()]);
         }
-        // A leading "@" would make pi read a file, so pad it.
+        // A leading "@" would make pi read a file and "-" an option, so pad them.
         let p = &input.prompt;
-        a.extend(["--".into(), if p.starts_with('@') { format!(" {p}") } else { p.clone() }]);
+        a.push(if p.starts_with(['@', '-']) { format!(" {p}") } else { p.clone() });
         a
     }
 
     fn on_event(&mut self, e: &Value, out: &mut Vec<AgentEvent>) {
         match str_of(e, "type") {
+            "session" if !str_of(e, "id").is_empty() => out.push(AgentEvent::Session(str_of(e, "id").into())),
             "message_update" => {
                 let m = &e["assistantMessageEvent"];
                 if str_of(m, "type") == "text_delta" {
@@ -62,8 +63,18 @@ impl Adapter for Pi {
     /// provider, model, context, max-out, thinking (yes/no), images.
     fn models(&self) -> Vec<ModelOption> {
         let efforts: Vec<String> = ["off", "minimal", "low", "medium", "high", "xhigh", "max"].map(String::from).into();
-        output("pi", &["--list-models"])
+        // Newer pi versions print the table to stderr; older ones to stdout.
+        let listed = std::process::Command::new("pi")
+            .arg("--list-models")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(if o.stdout.is_empty() { &o.stderr } else { &o.stdout }).into_owned())
+            .unwrap_or_default();
+        listed
             .lines()
+            .filter(|l| l.starts_with(|c: char| c.is_ascii_alphanumeric()))
             .skip(1)
             .filter_map(|l| {
                 let c: Vec<&str> = l.split_whitespace().collect();

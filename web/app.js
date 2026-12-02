@@ -1181,7 +1181,43 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { closePalette(); $("account-menu").hidden = true; $("shortcuts").hidden = true; }
 });
 
-// Account menu
+// Account menu: opens upward from your name at the bottom of the sidebar.
+// "Install app" uses Chrome's install prompt when the browser offers it.
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+window.addEventListener("appinstalled", () => { installPrompt = null; });
+function renderAccountMenu() {
+  const installed = matchMedia("(display-mode: standalone)").matches;
+  const items = [
+    ["settings", "Settings"], ["usage", "Usage"], ["apps", "Apps"], ["templates", "Bot Templates"],
+    ["shortcuts", "Keyboard shortcuts"], ...(installed ? [] : [["install", "Install app"]]),
+  ];
+  $("account-menu").innerHTML = `<div class="am-head"><b>${esc(me.name || "You")}</b><span>${bots.length} Bot${bots.length === 1 ? "" : "s"} · self-hosted</span></div>` +
+    items.map(([k, l]) => `<button type="button" data-am="${k}">${l}</button>`).join("");
+}
+$("me-btn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const m = $("account-menu");
+  if (!m.hidden) { m.hidden = true; return; }
+  renderAccountMenu();
+  m.hidden = false;
+});
+document.addEventListener("click", (e) => { if (!$("account-menu").hidden && !$("account-menu").contains(e.target)) $("account-menu").hidden = true; });
+$("account-menu").addEventListener("click", async (e) => {
+  const k = e.target.closest("[data-am]")?.dataset.am;
+  if (!k) return;
+  $("account-menu").hidden = true;
+  if (k === "settings") openSettings("general");
+  else if (k === "usage") openSettings("usage");
+  else if (k === "apps") openApps();
+  else if (k === "templates") openTemplates();
+  else if (k === "shortcuts") $("shortcuts").hidden = false;
+  else if (k === "install") {
+    if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; }
+    else alert("To install: open this page in Chrome, tap ⋮ (three dots), then \"Install app\" or \"Add to Home screen\". On iPhone Safari: Share → Add to Home Screen.");
+  }
+});
+
 // The user's own apps, connected to Muse on this computer. Per-Bot access is
 // granted in each Bot's panel (Settings → App access); this is a directory.
 const APPS = [

@@ -819,7 +819,12 @@ async fn get_upload(State(app): State<AppState>, Path(name): Path<String>) -> Re
         return Err(not_found("File"));
     }
     let bytes = std::fs::read(uploads_dir(&app).join(&name)).map_err(|_| not_found("File"))?;
-    Ok(([(header::CONTENT_TYPE, content_type(&name))], bytes).into_response())
+    // Raster images display inline; everything else (SVG included, which can
+    // carry scripts) downloads instead of running inside the app's origin.
+    let kind = content_type(&name);
+    let inline = matches!(kind, "image/png" | "image/jpeg" | "image/gif" | "image/webp");
+    let disposition = if inline { "inline" } else { "attachment" };
+    Ok(([(header::CONTENT_TYPE, kind), (header::CONTENT_DISPOSITION, disposition), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], bytes).into_response())
 }
 
 async fn stats(State(app): State<AppState>) -> Json<Value> {
@@ -945,6 +950,9 @@ fn vault_key(data_dir: &std::path::Path) -> [u8; 32] {
     let mut k = [0u8; 32];
     std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut k)).expect("read /dev/urandom");
     let _ = std::fs::write(&path, k);
+    // Owner-only: anyone who can read this file can decrypt the vault.
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
     k
 }
 

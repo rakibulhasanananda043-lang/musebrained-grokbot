@@ -555,6 +555,8 @@ body.rail .sidebar-bottom { flex-direction: column; gap: 12px; }
   .set-row { flex-wrap: wrap; }
   .overlay { padding: 0; place-items: stretch; }
   .palette-card { border-radius: 0; height: 100dvh; }
+  .account-menu { top: 64px; bottom: auto; left: 12px; } /* your name sits at the top on phones */
+  .msg-row .actions { display: none; } /* hover-only buttons: they only squeeze replies on touch screens */
 }
 
 /* Group chats */
