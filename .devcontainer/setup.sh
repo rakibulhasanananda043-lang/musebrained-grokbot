@@ -25,6 +25,7 @@ echo "== voxl (streams each Bot's screen; github.com/tembo/voxl)"
 command -v voxl >/dev/null || CARGO_BUILD_JOBS=2 cargo install voxl-server --no-default-features --locked
 
 echo "== build botd"
-python3 make_icons.py web
+# System Python: that's where apt installed Pillow (the image's default python3 differs).
+/usr/bin/python3 make_icons.py web
 CARGO_BUILD_JOBS=2 cargo build --release
 echo "== setup done"
