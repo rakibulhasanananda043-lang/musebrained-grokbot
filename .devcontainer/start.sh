@@ -1,7 +1,8 @@
 #!/bin/bash
 # Starts the app every time the codespace starts (also safe to run by hand).
 # Settings and the app password live in private/superbot.env, the Claude login
-# in private/claude and the ChatGPT (Codex) login in private/codex: private/ is
+# in private/claude, the ChatGPT (Codex) login in private/codex and the Pi model
+# list (models.json; API keys come from superbot.env) in private/pi. private/ is
 # gitignored and survives rebuilds.
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -36,9 +37,10 @@ set -a
 WEB_DIR="$ROOT/web"
 CLAUDE_CONFIG_DIR="$ROOT/private/claude"
 CODEX_HOME="$ROOT/private/codex"
+PI_CODING_AGENT_DIR="$ROOT/private/pi"
 PATH="$HOME/.cargo/bin:$PATH"
 set +a
-mkdir -p "$CLAUDE_CONFIG_DIR" "$CODEX_HOME"
+mkdir -p "$CLAUDE_CONFIG_DIR" "$CODEX_HOME" "$PI_CODING_AGENT_DIR"
 setsid nohup ./target/release/botd > /tmp/botd.log 2>&1 < /dev/null &
 
 for _ in $(seq 1 30); do
