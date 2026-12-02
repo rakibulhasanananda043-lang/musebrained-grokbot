@@ -18,7 +18,7 @@ fi
 . "$HOME/.cargo/env"
 
 echo "== agent CLIs and browser"
-npm install -g @anthropic-ai/claude-code agent-browser esbuild
+npm install -g @anthropic-ai/claude-code @openai/codex agent-browser esbuild
 agent-browser install --with-deps || agent-browser install
 
 echo "== voxl (streams each Bot's screen; github.com/tembo/voxl)"
