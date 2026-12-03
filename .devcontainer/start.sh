@@ -54,13 +54,19 @@ echo "SuperBot: $(curl -s -o /dev/null -w 'healthz %{http_code}' http://localhos
 # github.dev port link). The address changes on every start; it's saved in
 # private/public-url.txt.
 if command -v cloudflared >/dev/null; then
-  pkill -f "cloudflared tunnel" 2>/dev/null; sleep 1
-  setsid nohup cloudflared tunnel --no-autoupdate --url http://localhost:3000 > /tmp/cloudflared.log 2>&1 < /dev/null &
   URL=""
-  for _ in $(seq 1 40); do
-    URL=$(grep -oE "https://[a-z0-9-]+\.trycloudflare\.com" /tmp/cloudflared.log | head -1)
+  # Cloudflare rate-limits quick tunnels from busy cloud IPs (HTTP 429): retry a few times.
+  for attempt in 1 2 3 4 5; do
+    pkill -f "cloudflared tunnel" 2>/dev/null; sleep 1
+    setsid nohup cloudflared tunnel --no-autoupdate --url http://localhost:3000 > /tmp/cloudflared.log 2>&1 < /dev/null &
+    for _ in $(seq 1 30); do
+      URL=$(grep -oE "https://[a-z0-9-]+\.trycloudflare\.com" /tmp/cloudflared.log | head -1)
+      [ -n "$URL" ] && break
+      grep -q "provisioning failed" /tmp/cloudflared.log && break
+      sleep 1
+    done
     [ -n "$URL" ] && break
-    sleep 1
+    sleep $((attempt * 20))
   done
   if [ -n "$URL" ]; then
     echo "$URL" > "$ROOT/private/public-url.txt"
