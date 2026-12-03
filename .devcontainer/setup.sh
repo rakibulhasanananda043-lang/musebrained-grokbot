@@ -21,6 +21,12 @@ echo "== agent CLIs and browser"
 npm install -g @anthropic-ai/claude-code @openai/codex @mariozechner/pi-coding-agent agent-browser esbuild
 agent-browser install --with-deps || agent-browser install
 
+echo "== cloudflared (public link that works on every phone)"
+if ! command -v cloudflared >/dev/null; then
+  curl -fsSL -o /tmp/cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+  sudo dpkg -i /tmp/cloudflared.deb && rm -f /tmp/cloudflared.deb
+fi
+
 echo "== voxl (streams each Bot's screen; github.com/tembo/voxl)"
 command -v voxl >/dev/null || CARGO_BUILD_JOBS=2 cargo install voxl-server --no-default-features --locked
 

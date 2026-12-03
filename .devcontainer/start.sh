@@ -50,6 +50,26 @@ for _ in $(seq 1 30); do
 done
 echo "SuperBot: $(curl -s -o /dev/null -w 'healthz %{http_code}' http://localhost:3000/healthz)"
 
+# Public link through a free Cloudflare quick tunnel (some phones can't open the
+# github.dev port link). The address changes on every start; it's saved in
+# private/public-url.txt.
+if command -v cloudflared >/dev/null; then
+  pkill -f "cloudflared tunnel" 2>/dev/null; sleep 1
+  setsid nohup cloudflared tunnel --no-autoupdate --url http://localhost:3000 > /tmp/cloudflared.log 2>&1 < /dev/null &
+  URL=""
+  for _ in $(seq 1 40); do
+    URL=$(grep -oE "https://[a-z0-9-]+\.trycloudflare\.com" /tmp/cloudflared.log | head -1)
+    [ -n "$URL" ] && break
+    sleep 1
+  done
+  if [ -n "$URL" ]; then
+    echo "$URL" > "$ROOT/private/public-url.txt"
+    echo "Public link: $URL"
+  else
+    echo "Cloudflare tunnel didn't start; see /tmp/cloudflared.log"
+  fi
+fi
+
 # Make the app link public. Uses the codespace's own token; if GitHub doesn't
 # allow it, set port 3000 to Public once in the PORTS tab.
 if [ -n "$CODESPACE_NAME" ] && [ -n "$GITHUB_TOKEN" ]; then
