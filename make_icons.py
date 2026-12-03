@@ -1,37 +1,50 @@
 #!/usr/bin/env python3
-"""Draw the PWA icons (white blob with two slanted black eyes on black).
+"""Draw the PWA icons: Chief of Stuff's avatar (the primary Bot) on white.
 
 Usage: python3 make_icons.py <output-dir>
 Writes icon-512.png, icon-192.png and icon-180.png into the output dir.
 The PNGs are generated at build time so the repo only carries text files.
+
+Geometry matches the web app's avatar (48-unit box): a #171717 circle of
+radius 17 at the centre, with the "neutral" expression's two white capsule
+eyes at (28.5, 18.5) and (34.8, 17.6), 7.4 long, 3.4 wide, tilted -16°.
 """
 import sys
 from PIL import Image, ImageDraw
 
 SS = 4  # supersampling factor
+BODY = (0x17, 0x17, 0x17)
+EYE = (255, 255, 255)
+BG = (255, 255, 255)
 
 
 def draw_icon(size):
     s = size * SS
-    img = Image.new("RGB", (s, s), (0, 0, 0))
+    img = Image.new("RGB", (s, s), BG)
     d = ImageDraw.Draw(img)
 
-    # White blob: a soft circle centred slightly above middle.
-    r = s * 0.335
-    cx, cy = s * 0.5, s * 0.47
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255))
+    # 48-unit avatar box scaled so the body fills ~68% of the icon (inside the
+    # maskable safe zone), centred.
+    u = s * 0.68 / 34
+    ox = oy = s / 2 - 24 * u
 
-    # Two slanted black capsule eyes.
-    eye_w, eye_h = s * 0.055, s * 0.155
-    for ex, tilt in ((cx - s * 0.115, -18), (cx + s * 0.115, 18)):
-        eye = Image.new("RGBA", (int(eye_w * 3), int(eye_h * 3)), (0, 0, 0, 0))
+    def p(x, y):
+        return ox + x * u, oy + y * u
+
+    cx, cy = p(24, 24)
+    r = 17 * u
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=BODY)
+
+    for ex, ey in ((28.5, 18.5), (34.8, 17.6)):
+        w, h = 3.4 * u, 7.4 * u
+        eye = Image.new("RGBA", (int(h * 2), int(h * 2)), (0, 0, 0, 0))
         ed = ImageDraw.Draw(eye)
-        ew, eh = eye_w, eye_h
-        x0 = (eye.width - ew) / 2
-        y0 = (eye.height - eh) / 2
-        ed.rounded_rectangle([x0, y0, x0 + ew, y0 + eh], radius=ew / 2, fill=(0, 0, 0, 255))
-        eye = eye.rotate(tilt, resample=Image.BICUBIC, center=(eye.width / 2, eye.height / 2))
-        img.paste(eye, (int(ex - eye.width / 2), int(cy - s * 0.045 - eye.height / 2)), eye)
+        x0, y0 = (eye.width - w) / 2, (eye.height - h) / 2
+        ed.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=w / 2, fill=EYE + (255,))
+        # SVG rotate(-16) turns counter-clockwise; PIL's positive angle does too.
+        eye = eye.rotate(16, resample=Image.BICUBIC, center=(eye.width / 2, eye.height / 2))
+        px, py = p(ex, ey)
+        img.paste(eye, (int(px - eye.width / 2), int(py - eye.height / 2)), eye)
 
     return img.resize((size, size), Image.LANCZOS)
 
